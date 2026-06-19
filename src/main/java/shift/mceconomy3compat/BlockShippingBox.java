@@ -1,7 +1,5 @@
 package shift.mceconomy3compat;
 
-import javax.annotation.Nullable;
-
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -25,10 +23,12 @@ public class BlockShippingBox extends Block {
     }
 
     @Override
-    public boolean onBlockActivated(World worldIn, BlockPos pos, IBlockState state, EntityPlayer playerIn, EnumHand hand, @Nullable ItemStack heldItem,
+    public boolean onBlockActivated(World worldIn, BlockPos pos, IBlockState state, EntityPlayer playerIn, EnumHand hand,
             EnumFacing side, float hitX, float hitY, float hitZ) {
 
-        if (heldItem == null) return false;
+        ItemStack heldItem = playerIn.getHeldItem(hand);
+
+        if (heldItem.isEmpty()) return false;
 
         if (!MCEconomyAPI.hasPurchase(heldItem)) return false;
 
@@ -38,7 +38,7 @@ public class BlockShippingBox extends Block {
 
         int sMP = nbt.getInteger(MCEconomy3Compat.MODID + ":" + "shipping_box_mp");
 
-        int itemMP = MCEconomyAPI.getPurchase(heldItem) * heldItem.stackSize;
+        int itemMP = MCEconomyAPI.getPurchase(heldItem) * heldItem.getCount();
 
         nbt.setInteger(MCEconomy3Compat.MODID + ":" + "shipping_box_mp", sMP + itemMP);
 
@@ -46,7 +46,7 @@ public class BlockShippingBox extends Block {
                 (EntityPlayer) null, playerIn.posX, playerIn.posY, playerIn.posZ,
                 SoundEvents.BLOCK_CLOTH_FALL, SoundCategory.NEUTRAL, 2.8F, 0.4F / (worldIn.rand.nextFloat() * 0.4F + 0.8F));
 
-        heldItem.stackSize = 0;
+        heldItem.setCount(0);
 
         return true;
     }

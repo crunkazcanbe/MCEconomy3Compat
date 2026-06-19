@@ -16,8 +16,10 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
+import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -26,12 +28,12 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.registry.GameRegistry;
-import net.minecraftforge.fml.common.registry.VillagerRegistry;
 import net.minecraftforge.fml.common.registry.VillagerRegistry.VillagerCareer;
 import net.minecraftforge.fml.common.registry.VillagerRegistry.VillagerProfession;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 import shift.mceconomy3.api.MCEconomyAPI;
-import shift.mceconomy3.api.purchase.IPurchaseItem;
+import shift.mceconomy3.api.shop.purchase.IPurchaseItem;
 import shift.mceconomy3.api.shop.IProduct;
 import shift.mceconomy3.api.shop.IShop;
 import shift.mceconomy3.api.shop.ProductBase;
@@ -41,7 +43,7 @@ public class MCEconomy3Compat {
     public static final String MODID = "mceconomy3compat";
     public static final String VERSION = "1.0.1";
 
-    public static final String DEPENDENCY = "after:mceconomy3";
+    public static final String DEPENDENCY = "required-after:mceconomy3";
 
     public static final Logger log = LogManager.getLogger("MCEconomy3Compat");
 
@@ -55,46 +57,60 @@ public class MCEconomy3Compat {
 
     public static int shopID;
 
+    // ---------------------------------------------------------------------
+    // 1.12.2 registration — items/blocks/professions must be registered via
+    // RegistryEvent (GameRegistry.register was removed). Models via
+    // ModelRegistryEvent. This handler auto-binds to the MOD event bus.
+    // ---------------------------------------------------------------------
+    @Mod.EventBusSubscriber(modid = MODID)
+    public static class Registration {
+
+        @SubscribeEvent
+        public static void registerBlocks(RegistryEvent.Register<Block> event) {
+            shippingBox = new BlockShippingBox().setRegistryName(MODID, "shipping_box").setUnlocalizedName("mce3c.shipping_box");
+            event.getRegistry().register(shippingBox);
+        }
+
+        @SubscribeEvent
+        public static void registerItems(RegistryEvent.Register<Item> event) {
+            coin = new ItemCoin().setRegistryName(MODID, "coin").setUnlocalizedName("mce3c.coin");
+            event.getRegistry().register(coin);
+            event.getRegistry().register(new ItemBlock(shippingBox).setRegistryName(shippingBox.getRegistryName()));
+        }
+
+        @SubscribeEvent
+        public static void registerProfessions(RegistryEvent.Register<VillagerProfession> event) {
+            moneychanger = new VillagerProfession(MODID + ":" + "moneychanger",
+                    MODID + ":" + "textures/entity/moneychanger.png",
+                    MODID + ":" + "textures/entity/moneychanger.png");
+            new VillagerCareer(moneychanger, "farmer");
+            event.getRegistry().register(moneychanger);
+        }
+
+        @SubscribeEvent
+        @SideOnly(Side.CLIENT)
+        public static void registerModels(ModelRegistryEvent event) {
+            ModelLoader.setCustomModelResourceLocation(coin, 0,
+                    new ModelResourceLocation(new ResourceLocation(MODID, "coin"), "inventory"));
+            ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(shippingBox), 0,
+                    new ModelResourceLocation(new ResourceLocation(MODID, "shipping_box"), "inventory"));
+        }
+    }
+
     @EventHandler
-    public void init(FMLPreInitializationEvent event) {
+    public void preInit(FMLPreInitializationEvent event) {
 
         manager = new FileManager(event.getSourceFile(), event.getModConfigurationDirectory());
 
-        this.coin = new ItemCoin().setRegistryName(MODID, "coin").setUnlocalizedName("mce3c.coin");
-        GameRegistry.register(this.coin);
-        if (event.getSide().isClient()) {
-
-            ResourceLocation l = new ResourceLocation(MCEconomy3Compat.MODID, "coin");
-            // アイテム状態の登録
-            ModelLoader.setCustomModelResourceLocation(coin, 0, new ModelResourceLocation(l, "inventory"));
-
-        }
-
-        //出荷箱
-        shippingBox = new BlockShippingBox().setRegistryName(MODID, "shipping_box").setUnlocalizedName("mce3c.shipping_box");
-        ItemBlock itemBlock = new ItemBlock(shippingBox);
-        if (event.getSide().isClient()) {
-
-            ResourceLocation l = new ResourceLocation(MCEconomy3Compat.MODID, "shipping_box");
-
-            // ブロック状態の登録
-            //ModelLoader.setCustomStateMapper(shippingBox);
-            // アイテム状態の登録
-            ModelLoader.setCustomModelResourceLocation(itemBlock, 0, new ModelResourceLocation(l, "inventory"));
-        }
-        GameRegistry.register(shippingBox);
-        GameRegistry.register(itemBlock.setRegistryName(MODID, "shipping_box"));
-
-        //村人
-        VillagerProfession moneychanger = new VillagerProfession(MODID + ":" + "moneychanger",
-                MODID + ":" + "textures/entity/moneychanger.png");
-        VillagerRegistry.instance().register(moneychanger);
-        new VillagerCareer(moneychanger, "farmer");
-
-        //
+        // items/blocks/professions are already registered (RegistryEvent fires before preInit)
         shopID = MCEconomyAPI.registerShop(new IShop() {
 
             private ArrayList<IProduct> pr = new ArrayList<IProduct>();
+
+            @Override
+            public ResourceLocation getRegistryName() {
+                return new ResourceLocation(MODID, "moneychanger");
+            }
 
             @Override
             public String getShopName(World world, EntityPlayer player) {
@@ -131,7 +147,6 @@ public class MCEconomy3Compat {
 
         EntityVillager v = (EntityVillager) event.getTarget();
         VillagerProfession vp = v.getProfessionForge();
-        vp = v.getProfessionForge();
         if (!(vp.getRegistryName().getResourceDomain().equals(MODID) && vp.getRegistryName().getResourcePath().equals("moneychanger"))) return;
 
         event.setCanceled(true);
@@ -147,7 +162,7 @@ public class MCEconomy3Compat {
         if (!(event.getEntity() instanceof EntityPlayer)) return;
         EntityPlayer entityPlayer = (EntityPlayer) event.getEntity();
 
-        if (this.getHour(entityPlayer.worldObj) != 7 || this.getMinute(entityPlayer.worldObj) != 0) return;
+        if (this.getHour(entityPlayer.world) != 7 || this.getMinute(entityPlayer.world) != 0) return;
 
         NBTTagCompound nbt = entityPlayer.getEntityData();
         int sMP = nbt.getInteger(MCEconomy3Compat.MODID + ":" + "shipping_box_mp");
@@ -188,7 +203,7 @@ public class MCEconomy3Compat {
     }
 
     @EventHandler
-    public void init(FMLPostInitializationEvent event) {
+    public void postInit(FMLPostInitializationEvent event) {
 
         manager.loadMP();
 
