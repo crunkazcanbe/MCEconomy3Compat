@@ -1,4 +1,6 @@
 # MCEconomy3Compat
+
+[![build](https://github.com/crunkazcanbe/MCEconomy3Compat/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/crunkazcanbe/MCEconomy3Compat/actions/workflows/build.yml)
 MCEconomy3と他のModを連携するMod
 
 ## Link リンク
